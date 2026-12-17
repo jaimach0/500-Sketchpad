@@ -24,17 +24,17 @@ test-e2e:
 
 rust-build:
 	@command -v cargo >/dev/null 2>&1 || { echo "Install Rust: https://rustup.rs"; exit 1; }
-	CARGO_TARGET_DIR=rust-core/target cargo build --release --manifest-path rust-core/Cargo.toml
-	@mkdir -p bin && cp rust-core/target/release/vibes-anomaly bin/ || true
+	CARGO_TARGET_DIR=rust-core/target cargo build --locked --release --manifest-path rust-core/Cargo.toml
+	@mkdir -p bin && cp rust-core/target/release/vibes-anomaly bin/
 
 rust-wasm:
 	@command -v cargo >/dev/null 2>&1 || { echo "Install Rust: https://rustup.rs"; exit 1; }
 	@rustup target add wasm32-wasip1 2>/dev/null || true
-	CARGO_TARGET_DIR=rust-core/target cargo build --target wasm32-wasip1 --release --manifest-path rust-core/Cargo.toml
+	CARGO_TARGET_DIR=rust-core/target cargo build --locked --target wasm32-wasip1 --release --manifest-path rust-core/Cargo.toml
 	@mkdir -p bin && cp rust-core/target/wasm32-wasip1/release/vibes-anomaly.wasm bin/
 
 frontend:
-	cd frontend && npm install && npm run build
+	cd frontend && npm ci && npm run build
 
 frontend-dev:
 	cd frontend && npm install && npm run dev

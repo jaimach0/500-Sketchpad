@@ -5,7 +5,7 @@ and local LLM-powered anomaly explanations.
 Built with **Go**, **Rust**, a **React** frontend, and a **Python** AI sidecar.
 
 > **This is a portfolio project.** It's not deployed. The code is the deliverable.
-> Run `make demo` for a self-contained local proof, or read on for the thinking behind it.
+> Run `make demo` for a local sample from live providers, or read on for the thinking behind it.
 
 ---
 
@@ -21,8 +21,8 @@ model is security: baseline a population, flag deviations, explain them without 
 
 ## Design Principles
 
-- **Fast feedback.** `make demo` builds, starts, samples, and writes output — one command,
-  under a minute.
+- **Fast feedback.** `make demo` builds, starts, samples, and writes output in one command.
+  Without a cached snapshot, it waits up to 10 minutes for the first provider-backed build.
 - **Security from the start.** Input validation, auth, logging, and dependency scanning
   ship with the first commit, not after. Retrofitting controls is how real vulnerabilities
   happen; the CI pipeline enforces SAST, SCA, secret scanning, and SBOM generation on
@@ -43,10 +43,14 @@ model is security: baseline a population, flag deviations, explain them without 
 ## Quick Start
 
 ```bash
-# Prerequisites: Go 1.23+, Node.js 18+, Rust (optional), Python 3.9+ & Ollama (optional, for AI)
-cp .env.example .env        # add your FMP_API_KEY
+# Prerequisites: Go 1.26+, Node.js 24 LTS recommended, Rust/Cargo, Python 3
+# Optional: cp .env.example .env and configure paid provider keys
 make demo                    # builds, starts, samples, writes ./out/
 ```
+
+The demo stops its own server when it finishes. If the dashboard is already
+running on port 8000, use `PORT=8002 make demo`. Go selects the patched
+toolchain specified in `go.mod` automatically with the default `GOTOOLCHAIN=auto`.
 
 Or step by step:
 
@@ -160,19 +164,19 @@ prices, trends, and news without a key.
 
 ## Setup
 
-1. **Install Go** (1.23+) — <https://go.dev/doc/install>
+1. **Install Go** (1.26+) — <https://go.dev/doc/install>
 
-2. **Install Node.js** (18+) — <https://nodejs.org>
+2. **Install Node.js** (24 LTS recommended) — <https://nodejs.org>
 
-3. **Install Rust** (optional, for faster anomaly/trend) — <https://rustup.rs>
+3. **Install Rust** (required for `make build` and `make demo`; `make go-build` works without it) — <https://rustup.rs>
 
-4. **Configure API keys** — choose one method:
+4. **Configure optional API keys** — choose one method if using paid providers:
 
    **Option A — `.env` file** (simple):
 
    ```bash
    cp .env.example .env
-   # Edit .env and set at least FMP_API_KEY
+   # Edit .env to enable the providers you use
    ```
 
    **Option B — 1Password CLI** (no plaintext secrets on disk):
@@ -230,7 +234,7 @@ prices, trends, and news without a key.
 
 | Variable | Default | Description |
 |---|---|---|
-| `FMP_API_KEY` | *(required)* | Financial Modeling Prep API key |
+| `FMP_API_KEY` | *(optional)* | Financial Modeling Prep API key |
 | `FMP_FREE_TIER` | `false` | When `true`, prefers Yahoo for quotes/trends (stays under 250 calls/day) |
 | `ADMIN_API_KEY` | *(optional)* | Protects `/api/scan` and `/api/dashboard/refresh` |
 | `VIBES_ANOMALY_BIN` | auto-discovered | Absolute path to `vibes-anomaly` binary |
@@ -253,8 +257,8 @@ See [docs/security/secure-defaults.md](docs/security/secure-defaults.md) for the
 | Method | Path | Description |
 |---|---|---|
 | GET | `/` | React SPA (falls back to legacy dashboard if not built) |
-| GET | `/api/dashboard` | Dashboard JSON (cached, 24 h TTL) |
-| GET | `/api/dashboard?sector=...&limit=...` | On-demand build, bypasses cache |
+| GET | `/api/dashboard` | Latest in-memory snapshot; refreshes on startup and every 30 minutes. Returns 503 until a snapshot is available. |
+| GET | `/api/dashboard?sector=...&limit=...` | Filter the current snapshot by sector and company count |
 | POST | `/api/dashboard/refresh` | Force cache rebuild (admin key required if set) |
 | GET | `/api/dashboard/meta` | Cache metadata (last updated timestamp) |
 | GET | `/api/health` | Health check — returns `version` and `commit` |
@@ -483,7 +487,7 @@ make demo           # Build + start + sample request + output to ./out/
 make go-build       # Go binaries only (version + commit embedded via ldflags)
 make rust-build     # Rust native binary
 make rust-wasm      # Rust → wasm32-wasip1 (in-process execution via wazero)
-make frontend       # React frontend only (npm install + build)
+make frontend       # React frontend only (npm ci + build)
 make frontend-dev   # Vite dev server with hot reload
 make test           # go vet + go test -race
 make fuzz           # Fuzz test SEC XML/JSON parsers (30s + 10s + 10s)
