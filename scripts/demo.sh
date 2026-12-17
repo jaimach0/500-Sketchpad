@@ -26,11 +26,11 @@ cd "$PROJECT_ROOT"
 
 # -------------------------------------------------------------------
 header "Building (Go + Rust + React frontend)"
-make build 2>&1 | tail -5
+make build
 
 # -------------------------------------------------------------------
 header "Starting server on :$PORT"
-./bin/api &
+PORT="$PORT" ./bin/api &
 PID=$!
 sleep 3
 
@@ -45,32 +45,31 @@ curl -sf "$API/api/health" | python3 -m json.tool
 
 # -------------------------------------------------------------------
 header "Provider diagnostics"
-curl -sf "$API/api/health/providers" | python3 -m json.tool || echo "(endpoint not available)"
+curl -fsS --max-time 30 "$API/api/health/providers" | python3 -m json.tool || echo "(provider diagnostics unavailable)"
 
 # -------------------------------------------------------------------
-header "Dashboard sample (limit=5)"
-DASH=$(curl -sf "$API/api/dashboard?limit=5")
-echo "$DASH" | python3 -m json.tool | head -80
-echo "  ... (truncated)"
+header "Dashboard sample (limit=5; waiting for the first build if needed)"
+# A healthy API returns 503 with Retry-After until the first snapshot is ready.
+DASH=$(curl -fsS --retry 60 --retry-delay 10 --retry-max-time 600 --max-time 10 "$API/api/dashboard?limit=5")
 
 # -------------------------------------------------------------------
 header "Generating report artifact → ./out/"
 mkdir -p "$OUT_DIR"
 
-echo "$DASH" | python3 -m json.tool > "$OUT_DIR/dashboard-sample.json"
+printf '%s\n' "$DASH" | python3 -m json.tool > "$OUT_DIR/dashboard-sample.json"
 curl -sf "$API/api/health" | python3 -m json.tool > "$OUT_DIR/health.json"
 
 # Count populated fields
-TOTAL=$(echo "$DASH" | python3 -c "
+python3 -c "
 import json, sys
 d = json.load(sys.stdin)
-companies = d.get('companies', d.get('data', []))
+companies = [c for sector in d['sectors'] for c in sector['companies']]
 n = len(companies)
-with_price = sum(1 for c in companies if c.get('price') not in (None, 0, '', '—'))
-with_trend = sum(1 for c in companies if c.get('quarterly_trend') not in (None, '', '—'))
+with_price = sum(c['price'] is not None for c in companies)
+with_trend = sum(c['quarter_trend'] is not None for c in companies)
+print('As of:', d['as_of'])
 print(f'Companies: {n}  |  With price: {with_price}  |  With trend: {with_trend}')
-" 2>/dev/null || echo "(could not parse)")
-echo "$TOTAL" | tee "$OUT_DIR/summary.txt"
+" < "$OUT_DIR/dashboard-sample.json" | tee "$OUT_DIR/summary.txt"
 
 # -------------------------------------------------------------------
 header "Artifacts written"
