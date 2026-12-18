@@ -8,7 +8,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -186,14 +185,4 @@ func adminOrRateLimit(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	}
-}
-
-// safeStaticPath prevents path traversal. Returns clean path under staticDir or empty.
-func safeStaticPath(staticDir, requestPath string) string {
-	base := filepath.Clean(staticDir)
-	joined := filepath.Join(base, filepath.Clean(requestPath))
-	if !strings.HasPrefix(joined, base+string(filepath.Separator)) && joined != base {
-		return ""
-	}
-	return joined
 }

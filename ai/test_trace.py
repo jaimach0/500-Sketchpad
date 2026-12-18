@@ -7,17 +7,17 @@ import sys
 def main():
     print("=== LangSmith Tracing Diagnostic ===\n")
 
-    api_key = os.environ.get("LANGSMITH_API_KEY", "")
+    has_api_key = bool(os.environ.get("LANGSMITH_API_KEY"))
     tracing = os.environ.get("LANGSMITH_TRACING", "")
     endpoint = os.environ.get("LANGSMITH_ENDPOINT", "")
     project = os.environ.get("LANGSMITH_PROJECT", "")
 
-    print(f"LANGSMITH_API_KEY: {'set (' + api_key[:10] + '...)' if api_key else 'NOT SET'}")
+    print(f"LANGSMITH_API_KEY: {'set' if has_api_key else 'NOT SET'}")
     print(f"LANGSMITH_TRACING: {tracing or 'NOT SET'}")
     print(f"LANGSMITH_ENDPOINT: {endpoint or 'NOT SET'}")
     print(f"LANGSMITH_PROJECT: {project or 'NOT SET'}")
 
-    if not api_key or not tracing:
+    if not has_api_key or not tracing:
         print("\n[FAIL] Required env vars not set. Run this in the same shell as uvicorn.")
         sys.exit(1)
 

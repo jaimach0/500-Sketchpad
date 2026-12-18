@@ -82,7 +82,7 @@ export function Settings() {
       <Section title="About">
         <div className="text-[13px] text-content-secondary space-y-1">
           <p>
-            <strong className="text-content">Vibes</strong> — S&P 500 Insider
+            <strong className="text-content">Vibes</strong> — S&amp;P 500 Insider
             Selling Tracker
           </p>
           <p>Go + Rust backend, React frontend</p>

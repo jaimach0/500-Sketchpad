@@ -238,13 +238,7 @@ func (c *Client) parseForm4XML(cik int, accnNum, primDoc, ticker, filed string, 
 	url := fmt.Sprintf("https://www.sec.gov/Archives/edgar/data/%d/%s/%s",
 		cik, accnClean, xmlDoc)
 
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		return nil
-	}
-	req.Header.Set("User-Agent", edgarAgent)
-
-	resp, err := httpclient.Default.Do(req)
+	resp, err := httpclient.GetSECFiling(url, edgarAgent)
 	if err != nil {
 		return nil
 	}
@@ -396,8 +390,9 @@ func ownerRole(isDir, isOff, title, isTen string) string {
 
 // classifyTxCode returns a human-readable transaction type label for Form 4
 // transaction codes, or "" if the transaction should be skipped.
-//   S = open-market sale, F = tax withholding on vesting,
-//   M = option exercise, D+D = disposition
+//
+//	S = open-market sale, F = tax withholding on vesting,
+//	M = option exercise, D+D = disposition
 func classifyTxCode(code, acqDisp string) string {
 	switch code {
 	case "S":

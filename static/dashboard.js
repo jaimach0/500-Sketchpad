@@ -5,7 +5,7 @@ const lastUpdatedEl = document.getElementById('lastUpdated');
 
 function showLoading() {
   errorEl.style.display = 'none';
-  sectorsEl.innerHTML = '';
+  sectorsEl.replaceChildren();
   loadingEl.style.display = 'block';
 }
 
@@ -32,21 +32,19 @@ function formatLastUpdated(iso) {
   return `Updated ${Math.floor(diffH / 24)}d ago`;
 }
 
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function missingValue() {
+  return element('span', 'muted', '—');
+}
+
 function fmtPrice(p) {
-  if (p == null || p === 0) return '<span class="muted">—</span>';
   return '$' + Number(p).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function fmtPct(n) {
-  if (n == null) return null;
-  return (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
-}
-
-function escapeHtml(s) {
-  if (!s) return '';
-  const d = document.createElement('div');
-  d.textContent = s;
-  return d.innerHTML;
 }
 
 function formatNum(n) {
@@ -55,9 +53,14 @@ function formatNum(n) {
   return String(Math.round(n));
 }
 
-// SVG sparkline from an array of numbers
+function svgElement(tag, attributes) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  return node;
+}
+
 function sparklineSVG(closes, isUp) {
-  if (!closes || closes.length < 2) return '';
+  if (!Array.isArray(closes) || closes.length < 2 || !closes.every(Number.isFinite)) return null;
   const w = 100, h = 32, pad = 2;
   const min = Math.min(...closes);
   const max = Math.max(...closes);
@@ -69,51 +72,94 @@ function sparklineSVG(closes, isUp) {
   });
   const color = isUp ? '#22c55e' : '#ef4444';
   const fill = isUp ? 'rgba(34,197,94,0.08)' : 'rgba(239,68,68,0.08)';
-  const lastPt = pts[pts.length - 1];
-  const areaPath = `M${pts[0]} ${pts.join(' L')} L${lastPt.split(',')[0]},${h} L${pts[0].split(',')[0]},${h} Z`;
-  return `<svg class="sparkline" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-    <path d="${areaPath}" fill="${fill}" />
-    <polyline points="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-  </svg>`;
+  const svg = svgElement('svg', { class: 'sparkline', width: w, height: h, viewBox: `0 0 ${w} ${h}` });
+  svg.append(
+    svgElement('path', { d: `M${pts.join(' L')} L${w - pad},${h} L${pad},${h} Z`, fill }),
+    svgElement('polyline', {
+      points: pts.join(' '), fill: 'none', stroke: color,
+      'stroke-width': '1.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+    }),
+  );
+  return svg;
 }
 
 function renderTrend(c) {
   const pct = c.quarter_trend;
-  const closes = c.quarter_closes;
-  if (pct == null) return '<span class="muted">—</span>';
+  if (!Number.isFinite(pct)) return missingValue();
   const isUp = pct >= 0;
-  const cls = isUp ? 'up' : 'down';
-  const badge = `<span class="trend-badge ${cls}">${fmtPct(pct)}</span>`;
-  const spark = sparklineSVG(closes, isUp);
-  return `<div class="trend-cell">${spark}${badge}</div>`;
+  const cell = element('div', 'trend-cell');
+  const spark = sparklineSVG(c.quarter_closes, isUp);
+  if (spark) cell.append(spark);
+  cell.append(element('span', `trend-badge ${isUp ? 'up' : 'down'}`, `${isUp ? '+' : ''}${pct.toFixed(2)}%`));
+  return cell;
+}
+
+function newsHeadline(item) {
+  const raw = item.url || item.link;
+  if (typeof raw === 'string') {
+    try {
+      const url = new URL(raw);
+      if (url.protocol === 'https:' || url.protocol === 'http:') {
+        const link = element('a', '', item.title);
+        link.href = url.href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        return link;
+      }
+    } catch { /* Missing or malformed destinations are shown as plain text. */ }
+  }
+  return element('div', 'muted', item.title);
 }
 
 function renderCompany(c) {
-  const price = fmtPrice(c.price);
-  const trendHtml = renderTrend(c);
+  const row = element('tr');
+  row.insertCell().append(element('span', 'sym', c.symbol));
+  const name = element('td', 'company-name', c.name);
+  name.title = c.name ?? '';
+  const price = element('td', 'price-cell');
+  price.append(c.price == null || c.price === 0 ? missingValue() : fmtPrice(c.price));
+  row.append(name, price);
+  row.insertCell().append(renderTrend(c));
 
-  let newsHtml = '<span class="muted">—</span>';
-  if (c.news && c.news.length > 0) {
-    newsHtml = c.news.map(n =>
-      `<a href="${n.url || n.link}" target="_blank" rel="noopener">${escapeHtml(n.title)}</a>`
-    ).join('');
+  const news = element('td', 'news-cell');
+  if (c.news?.length) {
+    for (const item of c.news) news.append(newsHeadline(item));
+  } else {
+    news.append(missingValue());
   }
-
-  let insidersHtml = '<span class="muted">—</span>';
-  if (c.top_insiders && c.top_insiders.length > 0) {
-    insidersHtml = c.top_insiders.map(i =>
-      `<span>${escapeHtml(i.name)} — ${formatNum(i.shares)}</span>`
-    ).join('');
+  const insiders = element('td', 'insiders');
+  if (c.top_insiders?.length) {
+    for (const i of c.top_insiders) {
+      insiders.append(element('span', '', `${i.name ?? ''} — ${formatNum(i.shares)}`));
+    }
+  } else {
+    insiders.append(missingValue());
   }
+  row.append(news, insiders);
+  return row;
+}
 
-  return `<tr>
-    <td><span class="sym">${escapeHtml(c.symbol)}</span></td>
-    <td class="company-name" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</td>
-    <td class="price-cell">${price}</td>
-    <td>${trendHtml}</td>
-    <td class="news-cell">${newsHtml}</td>
-    <td class="insiders">${insidersHtml}</td>
-  </tr>`;
+function renderSector(sec) {
+  const companies = sec.companies || [];
+  const section = element('div', 'sector');
+  const header = element('div', 'sector-header', sec.name);
+  header.append(element('span', 'sector-count', companies.length));
+
+  const table = element('table', 'sector-table');
+  const cols = element('colgroup');
+  table.append(cols);
+  const headings = table.createTHead().insertRow();
+  for (const [col, label] of [
+    ['sym', 'Symbol'], ['name', 'Company'], ['price', 'Price'],
+    ['trend', 'Quarterly Trend'], ['news', 'Recent News'], ['ins', 'Insiders'],
+  ]) {
+    cols.append(element('col', `col-${col}`));
+    headings.append(element('th', '', label));
+  }
+  const body = table.createTBody();
+  for (const company of companies) body.append(renderCompany(company));
+  section.append(header, table);
+  return section;
 }
 
 function buildDashboardUrl() {
@@ -130,15 +176,15 @@ function buildDashboardUrl() {
 function populateSectorFilter(sectors) {
   const sel = document.getElementById('sectorFilter');
   if (!sel || !sectors || sectors.length === 0) return;
-  const first = sel.options[0];
-  sel.innerHTML = '';
-  sel.appendChild(first);
+  const selected = sel.value;
+  sel.replaceChildren(sel.options[0]);
   sectors.forEach(s => {
     const opt = document.createElement('option');
     opt.value = s;
     opt.textContent = s;
     sel.appendChild(opt);
   });
+  if (sectors.includes(selected)) sel.value = selected;
 }
 
 async function loadDashboard() {
@@ -158,42 +204,13 @@ async function loadDashboard() {
     const availableSectors = data.available_sectors || data.sectors?.map(s => s.name) || [];
     populateSectorFilter(availableSectors);
 
-    sectorsEl.innerHTML = '';
     const sectors = data.sectors || [];
     if (sectors.length === 0) {
-      sectorsEl.innerHTML = '<p class="empty-state">Dashboard is being built. This usually takes 2–3 minutes on first run.</p>';
+      sectorsEl.replaceChildren(element('p', 'empty-state', 'Dashboard is being built. This usually takes 2–3 minutes on first run.'));
       return;
     }
 
-    sectors.forEach(sec => {
-      const companies = sec.companies || [];
-      const section = document.createElement('div');
-      section.className = 'sector';
-      const rows = companies.map(renderCompany).join('');
-      section.innerHTML = `
-        <div class="sector-header">
-          ${escapeHtml(sec.name)}
-          <span class="sector-count">${companies.length}</span>
-        </div>
-        <table class="sector-table">
-          <colgroup>
-            <col class="col-sym"><col class="col-name"><col class="col-price">
-            <col class="col-trend"><col class="col-news"><col class="col-ins">
-          </colgroup>
-          <thead>
-            <tr>
-              <th>Symbol</th>
-              <th>Company</th>
-              <th>Price</th>
-              <th>Quarterly Trend</th>
-              <th>Recent News</th>
-              <th>Insiders</th>
-            </tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>`;
-      sectorsEl.appendChild(section);
-    });
+    sectorsEl.replaceChildren(...sectors.map(renderSector));
   } catch (err) {
     showError('Could not load the dashboard. It may be updating — try again in a minute.');
   }

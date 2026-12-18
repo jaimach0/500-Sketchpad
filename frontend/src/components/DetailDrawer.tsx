@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "../lib/cn";
 import { fmtPrice, fmtPct, fmtShares, fmtValue } from "../lib/format";
+import { NewsHeadline } from "./NewsHeadline";
 import { PriceChart } from "./PriceChart";
-import { IconX, IconExternalLink } from "./icons";
+import { IconX } from "./icons";
 import type { AnomalyExplanation, Company, TrendKey } from "../types/dashboard";
 
 const TREND_LABELS: Record<TrendKey, string> = {
@@ -168,21 +169,7 @@ export function DetailDrawer({
           {hasNews ? (
             <div className="space-y-2">
               {c.news!.slice(0, 3).map((n, i) => (
-                <a
-                  key={i}
-                  href={n.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-start gap-2 group/link py-1.5"
-                >
-                  <span className="text-xs text-content-secondary group-hover/link:text-accent-hover transition-colors flex-1 leading-relaxed">
-                    {n.title}
-                  </span>
-                  <IconExternalLink
-                    size={12}
-                    className="text-content-muted flex-shrink-0 mt-0.5 opacity-0 group-hover/link:opacity-100 transition-opacity"
-                  />
-                </a>
+                <NewsHeadline key={i} item={n} inDrawer />
               ))}
             </div>
           ) : (

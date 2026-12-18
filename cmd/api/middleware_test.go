@@ -10,34 +10,6 @@ import (
 	"github.com/bighogz/Cursor-Vibes/internal/config"
 )
 
-func TestSafeStaticPath_Normal(t *testing.T) {
-	got := safeStaticPath("static", "app.js")
-	if got == "" {
-		t.Fatal("expected non-empty path for valid input")
-	}
-}
-
-func TestSafeStaticPath_Traversal(t *testing.T) {
-	cases := []string{
-		"../etc/passwd",
-		"../../secret",
-		"foo/../../etc/passwd",
-	}
-	for _, tc := range cases {
-		got := safeStaticPath("static", tc)
-		if got != "" {
-			t.Errorf("safeStaticPath(%q) = %q; want empty (path traversal)", tc, got)
-		}
-	}
-}
-
-func TestSafeStaticPath_EmptyInput(t *testing.T) {
-	got := safeStaticPath("static", "")
-	if got != "" && got != "static" {
-		t.Errorf("unexpected result for empty subpath: %q", got)
-	}
-}
-
 func TestRateLimiter_AllowFirst(t *testing.T) {
 	rl := newRateLimiter(1 * time.Second)
 	if !rl.allow("10.0.0.1") {

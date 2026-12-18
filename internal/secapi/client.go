@@ -207,8 +207,8 @@ func (c *Client) queryForm4Filings(tickers []string, dateFrom time.Time) []form4
 
 // SEC Form 4 XML structures
 type ownershipDocument struct {
-	XMLName  xml.Name `xml:"ownershipDocument"`
-	Issuer   struct {
+	XMLName xml.Name `xml:"ownershipDocument"`
+	Issuer  struct {
 		Symbol string `xml:"issuerTradingSymbol"`
 		Name   string `xml:"issuerName"`
 	} `xml:"issuer"`
@@ -217,10 +217,10 @@ type ownershipDocument struct {
 			Name string `xml:"rptOwnerName"`
 		} `xml:"reportingOwnerId"`
 		Relationship struct {
-			IsDirector       string `xml:"isDirector"`
-			IsOfficer        string `xml:"isOfficer"`
-			IsTenPctOwner    string `xml:"isTenPercentOwner"`
-			OfficerTitle     string `xml:"officerTitle"`
+			IsDirector    string `xml:"isDirector"`
+			IsOfficer     string `xml:"isOfficer"`
+			IsTenPctOwner string `xml:"isTenPercentOwner"`
+			OfficerTitle  string `xml:"officerTitle"`
 		} `xml:"reportingOwnerRelationship"`
 	} `xml:"reportingOwner"`
 	NonDerivTable struct {
@@ -232,8 +232,8 @@ type ownershipDocument struct {
 }
 
 type nonDerivTx struct {
-	Date    txValue `xml:"transactionDate"`
-	Coding  struct {
+	Date   txValue `xml:"transactionDate"`
+	Coding struct {
 		Code string `xml:"transactionCode"`
 	} `xml:"transactionCoding"`
 	Amounts struct {
@@ -244,8 +244,8 @@ type nonDerivTx struct {
 }
 
 type derivTx struct {
-	Date    txValue `xml:"transactionDate"`
-	Coding  struct {
+	Date   txValue `xml:"transactionDate"`
+	Coding struct {
 		Code string `xml:"transactionCode"`
 	} `xml:"transactionCoding"`
 	Amounts struct {
@@ -260,13 +260,7 @@ type txValue struct {
 }
 
 func (c *Client) parseForm4XML(f form4Filing, dateFrom, dateTo time.Time) []models.InsiderSellRecord {
-	req, err := http.NewRequest("GET", f.XMLUrl, nil)
-	if err != nil {
-		return nil
-	}
-	req.Header.Set("User-Agent", "VibesApp/1.0 (contact@example.com)")
-
-	resp, err := httpclient.Default.Do(req)
+	resp, err := httpclient.GetSECFiling(f.XMLUrl, "VibesApp/1.0 (contact@example.com)")
 	if err != nil {
 		return nil
 	}

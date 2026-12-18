@@ -13,7 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
+	"runtime"
 	"sync"
 
 	"github.com/tetratelabs/wazero"
@@ -141,51 +141,68 @@ var (
 
 func initBin() {
 	binOnce.Do(func() {
+		cwd, _ := os.Getwd()
 		if p := os.Getenv("VIBES_ANOMALY_BIN"); p != "" {
-			if validateBinPath(p) {
-				binPath = p
-			}
+			binPath = validatedEngine(cwd, p)
 			return
 		}
-		cwd, _ := os.Getwd()
 		execPath, _ := os.Executable()
 		execDir := filepath.Dir(execPath)
-		candidates := []string{
-			filepath.Join(execDir, "vibes-anomaly"),
-			filepath.Join(execDir, "..", "rust-core", "target", "release", "vibes-anomaly"),
-			filepath.Join(cwd, "bin", "vibes-anomaly"),
-			filepath.Join(cwd, "rust-core", "target", "release", "vibes-anomaly"),
-			filepath.Join(cwd, "target", "release", "vibes-anomaly"),
-			"vibes-anomaly",
+		name := engineName()
+		candidates := []struct{ root, rel string }{
+			{execDir, name},
+			{filepath.Dir(execDir), filepath.Join("rust-core", "target", "release", name)},
+			{cwd, filepath.Join("bin", name)},
+			{cwd, filepath.Join("rust-core", "target", "release", name)},
+			{cwd, filepath.Join("target", "release", name)},
 		}
-		for _, p := range candidates {
-			if p == "vibes-anomaly" {
-				if p2, err := exec.LookPath(p); err == nil {
-					binPath = p2
-					return
-				}
-				continue
-			}
-			if _, err := os.Stat(p); err == nil {
-				binPath = p
+		for _, c := range candidates {
+			if binPath = validatedEngine(c.root, filepath.Join(c.root, c.rel)); binPath != "" {
 				return
+			}
+		}
+		// A system install may be symlinked into an administrator-configured PATH.
+		if p, err := exec.LookPath(name); err == nil && filepath.IsAbs(p) {
+			if resolved, err := filepath.EvalSymlinks(p); err == nil {
+				binPath = validatedEngine(filepath.Dir(resolved), resolved)
 			}
 		}
 	})
 }
 
-func validateBinPath(p string) bool {
-	if p == "" || !filepath.IsAbs(p) {
-		return false
+func engineName() string {
+	if runtime.GOOS == "windows" {
+		return "vibes-anomaly.exe"
 	}
-	clean := filepath.Clean(p)
-	projectRoot, err := os.Getwd()
+	return "vibes-anomaly"
+}
+
+// validatedEngine returns the resolved executable, not the original symlink or
+// an arbitrary program under the project root.
+func validatedEngine(root, p string) string {
+	if !filepath.IsAbs(root) || !filepath.IsAbs(p) {
+		return ""
+	}
+	root, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		projectRoot = filepath.Dir(os.Args[0])
+		return ""
 	}
-	projectRoot = filepath.Clean(projectRoot)
-	prefix := projectRoot + string(filepath.Separator)
-	return strings.HasPrefix(clean, prefix) || clean == projectRoot
+	p, err = filepath.EvalSymlinks(p)
+	if err != nil || filepath.Base(p) != engineName() {
+		return ""
+	}
+	rel, err := filepath.Rel(root, p)
+	if err != nil || !filepath.IsLocal(rel) {
+		return ""
+	}
+	info, err := os.Stat(p)
+	if err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	if _, err := exec.LookPath(p); err != nil {
+		return ""
+	}
+	return p
 }
 
 func runBin(subcmd string, input interface{}) ([]byte, error) {
@@ -193,7 +210,15 @@ func runBin(subcmd string, input interface{}) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(binPath, subcmd)
+	var cmd *exec.Cmd
+	switch subcmd {
+	case "anomaly":
+		cmd = exec.Command(binPath, "anomaly")
+	case "trend":
+		cmd = exec.Command(binPath, "trend")
+	default:
+		return nil, fmt.Errorf("unknown Rust engine operation")
+	}
 	cmd.Stdin = bytes.NewReader(body)
 	var out bytes.Buffer
 	cmd.Stdout = &out
@@ -246,11 +271,11 @@ func run(subcmd string, input interface{}) ([]byte, error) {
 type rustInput struct {
 	Records []models.InsiderSellRecord `json:"records"`
 	Params  struct {
-		BaselineDays      int     `json:"baseline_days"`
-		CurrentDays       int     `json:"current_days"`
-		StdThreshold      float64 `json:"std_threshold"`
+		BaselineDays     int     `json:"baseline_days"`
+		CurrentDays      int     `json:"current_days"`
+		StdThreshold     float64 `json:"std_threshold"`
 		MinBaselineWeeks int     `json:"min_baseline_weeks"`
-		AsOf              string  `json:"as_of"`
+		AsOf             string  `json:"as_of"`
 	} `json:"params"`
 }
 
