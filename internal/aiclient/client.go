@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -43,16 +44,26 @@ type ExplainResponse struct {
 
 // Client talks to the Python AI sidecar.
 type Client struct {
-	BaseURL    string
+	endpoint   string
 	HTTPClient *http.Client
 }
 
 // New creates a Client with sensible defaults.
 func New(baseURL string) *Client {
+	// Only configuration chooses the destination; tickers and all other request
+	// data are serialized into the body. Permit local HTTP and hosted HTTPS.
+	endpoint := ""
+	u, err := url.Parse(baseURL)
+	if err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" &&
+		u.User == nil && u.RawQuery == "" && !u.ForceQuery && u.Fragment == "" {
+		endpoint = u.JoinPath("explain-anomaly").String()
+	}
 	return &Client{
-		BaseURL: baseURL,
+		endpoint: endpoint,
 		HTTPClient: &http.Client{
 			Timeout: 4 * time.Minute,
+			// Only send dashboard data to the operator-configured sidecar.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
 }
@@ -61,13 +72,16 @@ func New(baseURL string) *Client {
 // explanation. Returns a non-nil error on network failure, non-2xx status, or
 // malformed response JSON.
 func (c *Client) Explain(req *ExplainRequest) (*ExplainResponse, error) {
+	if c.endpoint == "" {
+		return nil, fmt.Errorf("aiclient: invalid AI_SERVICE_URL")
+	}
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("aiclient: marshal request: %w", err)
 	}
 
 	resp, err := c.HTTPClient.Post(
-		c.BaseURL+"/explain-anomaly",
+		c.endpoint,
 		"application/json",
 		bytes.NewReader(body),
 	)

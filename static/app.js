@@ -37,34 +37,46 @@ function zClass(z) {
   return '';
 }
 
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
 function renderTable(rows, showAll) {
   if (!rows || rows.length === 0) {
-    return '<div class="empty">No data</div>';
+    return element('div', 'empty', 'No data');
   }
   const toShow = showAll ? rows : rows.filter(r => r.is_anomaly);
   if (toShow.length === 0) {
-    return '<div class="empty">None detected</div>';
+    return element('div', 'empty', 'None detected');
   }
-  let html = '<table><thead><tr>';
-  html += '<th>Ticker</th><th>Current (shares)</th><th>Baseline mean</th><th>Baseline std</th><th>Z-score</th>';
-  html += '</tr></thead><tbody>';
-  toShow.forEach(r => {
-    html += `<tr>
-      <td class="ticker">${escapeHtml(r.ticker)}</td>
-      <td>${formatNum(r.current_shares_sold)}</td>
-      <td>${formatNum(r.baseline_mean)}</td>
-      <td>${formatNum(r.baseline_std)}</td>
-      <td class="${zClass(r.z_score)}">${r.z_score.toFixed(2)}</td>
-    </tr>`;
-  });
-  html += '</tbody></table>';
-  return html;
+  const table = element('table');
+  const header = table.createTHead().insertRow();
+  for (const title of ['Ticker', 'Current (shares)', 'Baseline mean', 'Baseline std', 'Z-score']) {
+    header.append(element('th', '', title));
+  }
+  const body = table.createTBody();
+  for (const r of toShow) {
+    const z = r.z_score ?? r.volume_z_score;
+    body.insertRow().append(
+      element('td', 'ticker', r.ticker),
+      element('td', '', formatNum(r.current_shares_sold)),
+      element('td', '', formatNum(r.baseline_mean)),
+      element('td', '', formatNum(r.baseline_std)),
+      element('td', zClass(z), Number.isFinite(z) ? z.toFixed(2) : '—'),
+    );
+  }
+  return table;
 }
 
-function escapeHtml(s) {
-  const div = document.createElement('div');
-  div.textContent = s;
-  return div.innerHTML;
+function stat(label, value, valueClass = '') {
+  const card = element('div', 'stat');
+  const field = element('div', 'stat-value', value);
+  if (valueClass) field.classList.add(valueClass);
+  card.append(element('div', 'stat-label', label), field);
+  return card;
 }
 
 async function runScan() {
@@ -93,30 +105,20 @@ async function runScan() {
     }
 
     statsEl.style.display = 'grid';
-    statsEl.innerHTML = `
-      <div class="stat">
-        <div class="stat-label">Tickers scanned</div>
-        <div class="stat-value">${data.tickers_count}</div>
-      </div>
-      <div class="stat">
-        <div class="stat-label">Insider records</div>
-        <div class="stat-value">${data.records_count}</div>
-      </div>
-      <div class="stat">
-        <div class="stat-label">Anomalies</div>
-        <div class="stat-value ${data.anomalies_count > 0 ? 'warn' : 'success'}">${data.anomalies_count}</div>
-      </div>
-      <div class="stat">
-        <div class="stat-label">Date range</div>
-        <div class="stat-value" style="font-size:0.9rem">${data.date_from} → ${data.date_to}</div>
-      </div>
-    `;
+    const range = stat('Date range', `${data.date_from} → ${data.date_to}`);
+    range.lastElementChild.style.fontSize = '0.9rem';
+    statsEl.replaceChildren(
+      stat('Tickers scanned', data.tickers_count),
+      stat('Insider records', data.records_count),
+      stat('Anomalies', data.anomalies_count, data.anomalies_count > 0 ? 'warn' : 'success'),
+      range,
+    );
 
     anomaliesSection.style.display = 'block';
-    anomaliesTable.innerHTML = renderTable(data.anomalies || data.all_signals, false);
+    anomaliesTable.replaceChildren(renderTable(data.anomalies || data.all_signals, false));
 
     signalsSection.style.display = 'block';
-    signalsTable.innerHTML = renderTable(data.all_signals, true);
+    signalsTable.replaceChildren(renderTable(data.all_signals, true));
   } catch (err) {
     loadingEl.style.display = 'none';
     runBtn.disabled = false;

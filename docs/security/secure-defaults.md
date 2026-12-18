@@ -92,6 +92,6 @@ Configured in `cmd/api/main.go`.
 
 | Setting | Value | Purpose |
 |---|---|---|
-| Binary path validation | `validateBinPath()` in `internal/rustclient/` | Prevents arbitrary binary execution |
+| Binary path validation | `validatedEngine()` in `internal/rustclient/` | Requires a resolved, executable `vibes-anomaly`; overrides must stay under the project root |
 | Hardcoded subcommands | `"anomaly"`, `"trend"` only | No user-controlled command injection |
 | Data passing | JSON via stdin/stdout | No shell interpolation risk |

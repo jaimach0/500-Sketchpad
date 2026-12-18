@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "../lib/cn";
 import { fmtPrice, fmtPct, fmtShares } from "../lib/format";
+import { NewsHeadline } from "./NewsHeadline";
 import { Sparkline } from "./Sparkline";
 import type { Company, Sector, TrendKey } from "../types/dashboard";
 
@@ -79,7 +80,7 @@ export function DataTable({
       } else if (e.key === "k" || e.key === "ArrowUp") {
         e.preventDefault();
         setFocusedIdx((i) => Math.max(i - 1, 0));
-      } else if (e.key === "Enter" && focusedRow?.company) {
+      } else if (e.key === "Enter" && focusedRow?.company && !target.closest("a[href]")) {
         e.preventDefault();
         onSelectStock(focusedRow.company.symbol);
       }
@@ -269,16 +270,7 @@ const CompanyRow = memo(function CompanyRow({
       {/* News */}
       <td className="px-3 py-2.5">
         {hasNews ? (
-          <a
-            href={c.news![0].url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className="text-xs text-content-secondary hover:text-accent-hover truncate block max-w-[240px] transition-colors"
-            title={c.news![0].title}
-          >
-            {c.news![0].title}
-          </a>
+          <NewsHeadline item={c.news![0]} />
         ) : (
           <Muted />
         )}

@@ -32,9 +32,9 @@ compiled language was worth the complexity.
    characteristics would matter. The current architecture makes that migration
    incremental rather than architectural.
 
-3. **Binary safety.** The Go API validates the Rust binary path (`validateBinPath()`
-   ensures it resolves under the project root) and passes data via stdin — no shell
-   interpolation, no argument injection.
+3. **Binary safety.** The Go API resolves the named executable before launching it;
+   an explicit override must resolve under the project root. Only the literal `trend`
+   and `anomaly` operations are invoked, and data is passed via stdin, not a shell.
 
 ## Alternatives considered
 

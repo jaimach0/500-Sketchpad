@@ -25,7 +25,8 @@ export interface Company {
 
 export interface NewsItem {
   title: string;
-  url: string;
+  url?: string | null;
+  link?: string | null;
 }
 
 export interface Insider {
